@@ -3,7 +3,7 @@
 #
 #   scripts/check-archive-members.sh <archive>
 #
-# On macOS without llvm-ar, Scala Native 0.5.13 links the archive with `ar rc`, which adds to an existing file, so old
+# On macOS without llvm-ar, Scala Native 0.5.14 links the archive with `ar rc`, which adds to an existing file, so old
 # members stay. curl_write_buffer.c.o has the sbt-dynver version in its name, so each version adds a copy, and a stale
 # copy of code defines the same symbols as the current one. Archives with stale generated_*.ll.o members crashed or hung
 # at launch.
@@ -31,13 +31,14 @@ if ! members=$(ar t "$file" 2>/dev/null); then
   echo "FAILED ar t $file"
   exit 1
 fi
-if ! symbols=$(nm -g -U "$file" 2>/dev/null); then
+if ! symbols=$(nm -m -g -U "$file" 2>/dev/null); then
   echo "FAILED nm $file"
   exit 1
 fi
 
+# Weak symbols do not count: since Scala Native 0.5.14, generated members have weak copies of shared string constants.
 curl=$(printf '%s\n' "$members" | grep -c 'curl_write_buffer\.c\.o')
-duplicates=$(printf '%s\n' "$symbols" | awk 'NF==3{print $3}' | sort | uniq -d | wc -l | tr -d ' ')
+duplicates=$(printf '%s\n' "$symbols" | awk '/ external / && !/ weak /{print $NF}' | sort | uniq -d | wc -l | tr -d ' ')
 
 # No copy at all is refused too: then the file is not this library.
 if [ "$curl" -eq 1 ] && [ "$duplicates" -eq 0 ]; then

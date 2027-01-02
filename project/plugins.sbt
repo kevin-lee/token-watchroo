@@ -12,4 +12,4 @@ addSbtPlugin("io.kevinlee" % "sbt-devoops-starter" % sbtDevOopsVersion)
 
 addSbtPlugin("com.github.sbt" % "sbt-dynver" % "5.1.1")
 
-addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.13")
+addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.14")

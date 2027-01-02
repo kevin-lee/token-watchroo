@@ -38,7 +38,7 @@ object ProjectInfo {
     val Refined4sVersion     = "1.21.0"
     val ExtrasVersion        = "0.56.0"
     val JustSemVerVersion    = "1.3.0"
-    val JsoniterScalaVersion = "2.40.1"
+    val JsoniterScalaVersion = "2.46.0"
     val OsLibVersion         = "0.11.8"
 
     val HedgehogVersion      = "0.15.1"
