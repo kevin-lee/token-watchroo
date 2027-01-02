@@ -30,7 +30,7 @@ import tokenwatchroo.core.codecs.given
   *   - `Bridge.send` verifies every conversion against the JSON bytes and redoes it on a mismatch; the suite reads the
   *     count of redone conversions and shows it in a failure clue. The check was added for #44, a Scala Native 0.5.12
   *     GC bug that 0.5.13 fixed (upstream scala-native/scala-native#5046), and stays as a net for a GC regression.
-  *     Linked with conditional GC yieldpoints, like every binary of this build (`commonNativeConfig`).
+  *     Linked with trap-based GC yieldpoints, the release default, like every binary of this build (#120).
   *   - Timeouts: a hang is the failure these limits catch, so they stay well above the slowest healthy run (45 s for
   *     this suite on an x86_64 CI runner in #20's proof run): `munitTimeout` is 120 s and `ProgramTimeout` 90 s.
   */

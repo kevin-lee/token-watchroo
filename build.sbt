@@ -121,8 +121,6 @@ lazy val swiftBuild         = taskKey[String]("Build the Swift shell against the
 lazy val swiftTest          = taskKey[Unit]("Run the Swift shell tests against the staged static library")
 lazy val bundleApp          = taskKey[String]("Assemble dist/Token Watchroo.app")
 lazy val runApp             = taskKey[Unit]("Assemble and open the app bundle")
-lazy val checkYieldpoints   =
-  taskKey[Unit]("Check that the three test binaries were linked with conditional GC yieldpoints (#44)")
 
 lazy val appAssemblySettings: SettingsDefinition = List(
   stageNativeLib := Def.uncached {
@@ -130,11 +128,9 @@ lazy val appAssemblySettings: SettingsDefinition = List(
     val converter = fileConverter.value
     val archive   = converter.toPath((app / Compile / nativeLink).value).toFile
     val target    = baseDirectory.value / "swift" / "lib" / s"lib${props.StaticLibBaseName}.a"
-    /* Gated before it is staged, so bundleApp, runApp and swiftTest fail on an archive that was not linked with
-     * conditional GC yieldpoints (#44). */
-    checkYieldpointMode(baseDirectory.value, List(archive))
-    /* removeStaleArchive prevents this. The gate catches an archive that it kept, and reports signs of stale members,
-     * not a prediction of a crash (#87). */
+    /* Gated before it is staged, so bundleApp, runApp and swiftTest fail too. removeStaleArchive prevents stale
+     * members. The gate catches an archive that it kept, and reports signs of stale members, not a prediction of a
+     * crash (#87). */
     checkArchiveMembersGate(baseDirectory.value, archive)
     IO.copyFile(archive, target)
     log.info(s"Staged ${archive.getPath} -> ${target.getPath}")
@@ -192,17 +188,6 @@ lazy val appAssemblySettings: SettingsDefinition = List(
     val exit      = Process(Seq("open", appBundle)).!
     if (exit != 0) sys.error(s"open failed with exit code $exit") else ()
   },
-
-  checkYieldpoints := Def.uncached {
-    val converter = fileConverter.value
-    val binaries  = List(
-      (core / Test / nativeLink).value,
-      (providers / Test / nativeLink).value,
-      (app / Test / nativeLink).value,
-    ).map(ref => converter.toPath(ref).toFile)
-    checkYieldpointMode(baseDirectory.value, binaries)
-    streams.value.log.info(s"Conditional GC yieldpoints confirmed for ${binaries.map(_.getName).mkString(", ")}")
-  },
 )
 
 addCommandAlias("buildApp", "bundleApp")
@@ -227,19 +212,6 @@ def module(projectName: String): Project = {
 
 lazy val nativeSettings: SettingsDefinition = List(Test / fork := false)
 
-/* Runs scripts/check-yieldpoints.sh conditional on the files and fails when any of them was linked with trap-based
- * yieldpoints (#44). The script prints the five symbol counts per file. */
-def checkYieldpointMode(base: File, files: List[File]): Unit = {
-  val script = base / "scripts" / "check-yieldpoints.sh"
-  val exit   = Process(script.getPath +: "conditional" +: files.map(_.getPath), base).!
-  if (exit != 0)
-    sys.error(
-      s"check-yieldpoints.sh exited with $exit: a binary was not linked with conditional GC yieldpoints (#44). " +
-        "Check that commonNativeConfig still sets withTrapBasedYieldPoints(false), then relink."
-    )
-  else ()
-}
-
 /* Runs scripts/check-archive-members.sh on the static library and fails when it has signs of stale members (#87). */
 def checkArchiveMembersGate(base: File, archive: File): Unit = {
   val script = base / "scripts" / "check-archive-members.sh"
@@ -257,16 +229,12 @@ def commonNativeConfig(base: File)(c: NativeConfig): NativeConfig = {
   /* The interflow optimiser is on. It was off from 2026-09-12 (#20), because the app's first poller tick never
    * completed in release-fast with it on, while it did with the optimiser off, in debug mode and in release-full mode.
    * That build linked with trap-based GC yieldpoints and without the patched `PosixThread`. #20 turned the optimiser
-   * back on with both workarounds in place, and #117 removed the workarounds after Scala Native 0.5.13 fixed their
-   * causes (#43, #44). */
+   * back on with conditional yieldpoints and the patch in place. Scala Native fixed the causes (#43, #44), so #117
+   * removed the patch and #120 went back to trap-based yieldpoints, the release default. */
   c.withLTO(LTO.none)
     .withMode(Mode.releaseFast)
     .withOptimize(true)
     .withGC(GC.commix)
-    /* Conditional GC yieldpoints (#44, #117): the Scala Native 0.5.13 proof run found faults with trap-based yieldpoints
-     * that conditional ones did not show. A NativeConfig setting relinks on a change, unlike the environment variable
-     * used before (#72). */
-    .withGarbageCollectorConfig(_.withTrapBasedYieldPoints(false))
     .withCompileOptions(c.compileOptions :+ deploymentTarget)
     /* CoreFoundation for CFStringNormalize in providers' mac_text.c (#91). CommonCrypto is in libSystem. The static
      * library for the app does not use these options, so swift/Package.swift links CoreFoundation too. */
