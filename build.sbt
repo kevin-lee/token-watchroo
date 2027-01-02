@@ -81,6 +81,12 @@ lazy val app = module("app")
         .withBuildTarget(BuildTarget.libraryStatic)
         .withBaseName(props.StaticLibBaseName)
     ),
+    /* Without a cap commix may grow its heap to the machine's whole memory (#65). GC_MAXIMUM_HEAP_SIZE in the environment
+     * of the app overrides it. Scoped to the link of the static library: `Test / nativeConfig` starts from the app's
+     * `nativeConfig`, so a cap there would also reach the test binary (#118). */
+    Compile / nativeLink / nativeConfig ~= { c =>
+      c.withGarbageCollectorConfig(_.withMaxHeapSize(MemorySize.mb(512)))
+    },
     /* `ar` adds to an existing archive on macOS without llvm-ar, so a relink keeps old members, and archives with stale
      * members crashed or hung at launch (#87). A missing archive always links, so the archive goes only when its inputs
      * changed: removing it every time would relink, and sign the Swift executable again, on every stageNativeLib. The
