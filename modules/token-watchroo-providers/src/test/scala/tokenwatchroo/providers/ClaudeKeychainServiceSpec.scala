@@ -77,9 +77,17 @@ object ClaudeKeychainServiceSpec extends Properties {
       Gen.element1(Pairs.head, Pairs.tail*),
     )
 
+  /** Without NUL, which `Gen.unicode` can give and `MacText.nfc` rejects on purpose (#126). */
   private val genFolder: Gen[ClaudeConfigDir] =
     Gen
-      .string(Gen.choice1(Gen.alphaNum, Gen.unicode, Gen.element1('/', '.', ' ', '-')), Range.linear(0, 30))
+      .string(
+        Gen.choice1(
+          Gen.alphaNum,
+          Gen.unicode.map(c => if (c === '\u0000') 'a' else c),
+          Gen.element1('/', '.', ' ', '-'),
+        ),
+        Range.linear(0, 30),
+      )
       .map(rest => dir(s"/$rest"))
 
   def testShape: Property =
