@@ -24,11 +24,9 @@ jobs:
           - runner: macos-26
             arch: arm64
             expected: arm64
-            issue67rerun: false
           - runner: macos-26-intel
             arch: x64
             expected: x86_64
-            issue67rerun: true
     runs-on: ${{ matrix.runner }}
     # The signing and notary secrets are environment secrets: only runs on v* tags can use them.
     environment: release
@@ -98,48 +96,18 @@ jobs:
       # testFull, not test: in sbt 2 `test` is the cached task, and the v0.1.2 release ran 3 tests with it (#60).
       # GC_LOG_FILE is the only channel for GC output, and sbt --server keeps the test processes' stderr, so a failure
       # leaves both. A passing Test step takes about a minute after the link above.
-      # x86_64 only: continue-on-error hands a failure to the next step, which judges it against #67's shapes. The job
-      # still fails unless that step accepts the failure and BridgeSpec then passes on its rerun.
       - name: Test
         id: test
         timeout-minutes: 12
-        continue-on-error: ${{ matrix.issue67rerun }}
         env:
           GC_LOG_FILE: ${{ github.workspace }}/test-evidence/gc.log
         run: |
           set -euo pipefail
           mkdir -p test-evidence
-          sbt --server "core/testFull; providers/testFull; app/testFull" 2>&1 | tee test-evidence/attempt-1.log
+          sbt --server "core/testFull; providers/testFull; app/testFull" 2>&1 | tee test-evidence/test.log
 
-      # x86_64 only, until #67 is fixed: BridgeSpec fails there in about one run in 20 with a NullPointerException, a
-      # SIGSEGV at 0x0 or a 120 s hang, with small heaps. The first attempt's reports are kept, then the script accepts
-      # the failure only when BridgeSpec is the one failed test and its failure is one of those shapes. Anything else
-      # fails the release. Remove this step, the rerun, the issue67rerun field and scripts/check-issue-67-failure.sh with
-      # build.yml's x86_64 tolerance when #67 is fixed.
-      - name: Check the test failure against #67's shapes (x86_64)
-        id: issue67
-        if: steps.test.outcome == 'failure'
-        run: |
-          set -euo pipefail
-          mkdir -p test-evidence/attempt-1-reports
-          find target/out -path '*/test-reports/*.xml' -exec cp {} test-evidence/attempt-1-reports/ \;
-          scripts/check-issue-67-failure.sh test-evidence/attempt-1.log test-evidence/attempt-1-reports
-          echo "::warning title=#67 rerun::BridgeSpec failed with a #67 shape, so it is rerun once. The first attempt is in the test-evidence artifact."
-
-      # testOnly reruns the suite every time. The last line makes sure the suite really ran, so a renamed suite cannot
-      # pass with no tests. sbt colours the suite name, so the pattern allows escape codes around it.
-      - name: Rerun BridgeSpec after a #67 failure (x86_64)
-        if: steps.test.outcome == 'failure'
-        timeout-minutes: 5
-        env:
-          GC_LOG_FILE: ${{ github.workspace }}/test-evidence/gc.log
-        run: |
-          set -euo pipefail
-          sbt --server "app/testOnly tokenwatchroo.app.BridgeSpec" 2>&1 | tee test-evidence/attempt-2.log
-          grep -q -E 'Test run .*tokenwatchroo\.app\.BridgeSpec.* finished: 0 failed, 0 ignored, [1-9][0-9]* total' test-evidence/attempt-2.log
-
-      # After any test failure, including one the rerun recovered from, so every #67 trip in a release leaves its log,
-      # reports and GC log. The attempt number keeps a re-run job from colliding with the failed job's artifact.
+      # After a test failure, including a hang that hit the step limit: the sbt log, the GC log and the JUnit reports
+      # (#73). The attempt number keeps a re-run job from colliding with the failed job's artifact.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() && steps.test.outcome == 'failure' }}
         with:
