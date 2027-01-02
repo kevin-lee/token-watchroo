@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     # Explicit, so the check name does not change when a matrix field is added or removed: GitHub appends every matrix
-    # value to the default job name, which turned `tolerated` into part of the name.
+    # value to the default job name.
     name: build (${{ matrix.runner }}, ${{ matrix.arch }})
     strategy:
       # Each architecture builds on its own runner because Scala Native and swift build produce host-architecture
@@ -30,19 +30,10 @@ jobs:
           - runner: macos-26
             arch: arm64
             expected: arm64
-            tolerated: false
           - runner: macos-26-intel
             arch: x64
             expected: x86_64
-            tolerated: true
     runs-on: ${{ matrix.runner }}
-    # x86_64 is tolerated until the storm suites have no residual there: #63 and #65 are fixed, and the remaining
-    # faults, a NullPointerException, a SIGSEGV at 0x0 or a 120 s hang in BridgeSpec with small heaps, are #67. It is
-    # tolerated rather than removed: main stays honest about arm64 while an x86_64 failure stays visible in the job
-    # list. Remove `tolerated` and this line when #67 is fixed, together with release.yml's #67 rerun and
-    # scripts/check-issue-67-failure.sh. The key is not hyphenated because an expression would read `matrix.a-b` as
-    # subtraction.
-    continue-on-error: ${{ matrix.tolerated }}
     # A passing build takes about 11 minutes on arm64 and 12 to 28 minutes on x86_64. The limit ends a hung run early instead of holding the runner for the 6-hour default.
     timeout-minutes: 35
     steps:
@@ -96,8 +87,8 @@ jobs:
 
       # After a test failure, including a hang that hit the step limit: the sbt log with the test processes' own output
       # and exit lines, the GC log, and the JUnit reports, which name each test case where the log names only the failed
-      # suite. x86_64's job-level continue-on-error does not skip this step. The attempt number keeps a re-run job from
-      # colliding with the failed job's artifact (release.yml's arrangement).
+      # suite. The attempt number keeps a re-run job from colliding with the failed job's artifact (release.yml's
+      # arrangement).
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() && steps.test.outcome == 'failure' }}
         with:
