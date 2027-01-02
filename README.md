@@ -112,7 +112,7 @@ open "dist/Token Watchroo.app"
 
 ## Build and test
 
-The build links every binary with conditional Garbage Collector (GC) yieldpoints through `GarbageCollectorConfig` in `commonNativeConfig` (#44, #117). `stageNativeLib` checks the archive with `scripts/check-yieldpoints.sh` before staging it, and `sbt checkYieldpoints` checks the three test binaries, as the workflows do. The other workarounds for Scala Native 0.5.12 bugs were removed in #117 because 0.5.13 fixed them (#43, #63, #65, #72, #83).
+The build links every binary with trap-based Garbage Collector (GC) yieldpoints, the release default of Scala Native (#120). The workarounds for the Scala Native 0.5.12 bugs (#43, #44, #63, #65, #72, #83) are gone: #117 and #120 removed them after Scala Native 0.5.13 and 0.5.14 fixed the bugs.
 
 On macOS without `llvm-ar`, Scala Native, 0.5.14 included, adds to an existing `libtokenwatchroo.a` at each link, so old members stay, and archives with stale members crashed or hung at launch (#87). The build removes the archive before a link when the class path contents or the native config changed. `stageNativeLib` then runs `scripts/check-archive-members.sh`, which fails on more than one `curl_write_buffer.c.o` or on duplicate defined symbols that are not weak. Both are signs of stale members, not a prediction of a crash, and why a stale archive fails is not proved. Both workflows run `scripts/check-launch.sh`, which starts the bundle and waits for the log line that `core.start` returned. It is meant for CI: on a Mac it uses your real state folder and credentials, and it refuses to run beside a running copy.
 
@@ -228,7 +228,7 @@ scripts/update-cask.sh <version> <arm64-sha256> <x64-sha256> <tap-checkout>
 
 ### Continuous integration
 
-`.github/workflows/build.yml` runs on pull requests and on pushes to `main`: a load without the yieldpoint variable (#72), the tests, an ad-hoc bundle, and a zipped bundle artifact.
+`.github/workflows/build.yml` runs on pull requests and on pushes to `main`: the tests, an ad-hoc bundle, and a zipped bundle artifact.
 
 `.github/workflows/release.yml` runs on a `vX.Y.Z` tag:
 
@@ -239,7 +239,7 @@ git push origin v0.1.0
 
 The release note comes from `changelogs/<version>.md`, so that file has to exist before the tag is pushed: the build job checks for it before anything is signed.
 
-It proves the yieldpoint mode of the test binaries (#44), runs the whole test suite with `testFull` and the Swift tests, builds a signed and notarized DMG per architecture on `macos-26` and `macos-26-intel`, verifies each image (Developer ID signature, hardened runtime, Gatekeeper, stapled ticket, architecture, checksum), signs both DMGs and writes `appcast-arm64.xml` and `appcast-x64.xml` in the `appcast` job, which runs only after both images are notarized and stapled, creates the GitHub release with the DMGs, their `.sha256` files, the feeds, and `changelogs/<version>.md` followed by the generated notes, then pushes the cask to `kevin-lee/homebrew-tap` and keeps the previous version as `token-watchroo@<previous>`. The release fails, and nothing is published, when a secret is missing or a test fails. One exception holds until #67 is fixed: on x86_64, when `BridgeSpec` is the only failed test and its failure is one of #67's recorded shapes (a `NullPointerException`, a SIGSEGV at `0x0` or a 120 s hang), `scripts/check-issue-67-failure.sh` accepts it and `BridgeSpec` is rerun once and must pass. The first attempt's log, JUnit reports and GC log are kept as the `test-evidence-x64-attempt-<n>` artifact.
+It runs the whole test suite with `testFull` and the Swift tests, builds a signed and notarized DMG per architecture on `macos-26` and `macos-26-intel`, verifies each image (Developer ID signature, hardened runtime, Gatekeeper, stapled ticket, architecture, checksum), signs both DMGs and writes `appcast-arm64.xml` and `appcast-x64.xml` in the `appcast` job, which runs only after both images are notarized and stapled, creates the GitHub release with the DMGs, their `.sha256` files, the feeds, and `changelogs/<version>.md` followed by the generated notes, then pushes the cask to `kevin-lee/homebrew-tap` and keeps the previous version as `token-watchroo@<previous>`. The release fails, and nothing is published, when a secret is missing or a test fails. One exception holds until #67 is fixed: on x86_64, when `BridgeSpec` is the only failed test and its failure is one of #67's recorded shapes (a `NullPointerException`, a SIGSEGV at `0x0` or a 120 s hang), `scripts/check-issue-67-failure.sh` accepts it and `BridgeSpec` is rerun once and must pass. The first attempt's log, JUnit reports and GC log are kept as the `test-evidence-x64-attempt-<n>` artifact.
 
 ### Secrets
 

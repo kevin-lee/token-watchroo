@@ -21,8 +21,8 @@ import tokenwatchroo.providers.CurlBufferSpec.{firstMismatch, pattern}
   *   - Waiting: the test runs on a runtime this suite owns, with a single `unsafeToFuture` and no `unsafeRunSync`, so
   *     munit's timeout applies and the parked runner thread never stalls a collection.
   *   - `BridgeSpec` keeps `Bridge.send`'s verify-and-retry as a net for a GC regression like #44, and this suite checks
-  *     every byte of the assembled body. Linked with conditional GC yieldpoints, like every binary of this build
-  *     (`commonNativeConfig`).
+  *     every byte of the assembled body. Linked with trap-based GC yieldpoints, the release default, like every
+  *     binary of this build (#120).
   *   - Timeouts: a hang is the failure these limits catch, so they stay well above the slowest healthy run (42 s for
   *     this suite on an x86_64 CI runner in #20's proof run): `munitTimeout` is 120 s and `ProgramTimeout` 90 s.
   */
