@@ -33,10 +33,17 @@ final class Core {
         guard let json = Core.payload(config: config, language: language, numberFormat: numberFormat) else {
             return -1
         }
-        GarbageCollectorSettings.apply()
-        Log.core.notice("GC_MAXIMUM_HEAP_SIZE=\(GarbageCollectorSettings.current("GC_MAXIMUM_HEAP_SIZE") ?? "unset")")
         let initCode = ScalaNativeInit()
         guard initCode == 0 else { return initCode }
+        // scripts/check-launch.sh checks the limit in this line (#118).
+        let process = ProcessInfo.processInfo
+        Log.core.notice(
+            Core.heapLimitMessage(
+                limit: scalanative_GC_get_heap_limit(),
+                variable: process.environment["GC_MAXIMUM_HEAP_SIZE"],
+                pid: process.processIdentifier
+            )
+        )
         let context = Unmanaged.passUnretained(self).toOpaque()
         let code = json.withCString { tw_start($0, coreCallback, context) }
         started = code == 0
@@ -62,6 +69,12 @@ final class Core {
         let ffi = FfiConfig(config: config, locale: language, numberFormat: numberFormat)
         guard let data = try? JSONEncoder().encode(ffi) else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// `limit` is the value the GC uses. `GC_MAXIMUM_HEAP_SIZE` overrides the cap of the build, and the GC ignores a
+    /// value that is not a size, so the variable alone does not tell the limit.
+    static func heapLimitMessage(limit: Int, variable: String?, pid: Int32) -> String {
+        "GC heap limit: \(limit) bytes, GC_MAXIMUM_HEAP_SIZE=\(variable ?? "unset") pid=\(pid)"
     }
 
     func refresh() {

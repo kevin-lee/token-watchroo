@@ -137,6 +137,11 @@ jobs:
         timeout-minutes: 3
         run: scripts/check-launch.sh "dist/Token Watchroo.app"
 
+      # The step above checks the 512 MiB cap that build.sbt compiles into the library. The variable must still win (#118).
+      - name: Check that GC_MAXIMUM_HEAP_SIZE overrides the heap cap
+        timeout-minutes: 3
+        run: scripts/check-launch.sh "dist/Token Watchroo.app" 1G 1073741824
+
       # A directory artifact would drop the symlinks and modes inside the bundle.
       - name: Zip bundle
         run: ditto -c -k --keepParent "dist/Token Watchroo.app" "dist/Token-Watchroo-adhoc-${{ matrix.arch }}.zip"
